@@ -1,0 +1,189 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>نظام الحضور - نسخة التجربة</title>
+<style>
+*{box-sizing:border-box}
+body{font-family:Tahoma,Arial,sans-serif;background:#eef2ff;min-height:100vh;margin:0;display:flex;align-items:center;justify-content:center;padding:18px;color:#1e293b}
+.card{background:#fff;width:100%;max-width:720px;border-radius:18px;box-shadow:0 14px 40px #1e3a8a22;padding:26px}
+h1,h2{margin:0 0 8px}h1{font-size:23px}
+.sub{color:#64748b;font-size:14px;margin-bottom:18px}
+label{font-size:14px;font-weight:bold;display:block;margin-top:12px}
+input{width:100%;padding:12px;margin-top:6px;border:1px solid #cbd5e1;border-radius:10px;font-size:16px}
+button{padding:12px 20px;border:0;border-radius:10px;font-size:15px;cursor:pointer;color:#fff;background:#2563eb;font-family:inherit}
+button:disabled{opacity:.45;cursor:not-allowed}
+.btn-in{background:#16a34a}.btn-out{background:#dc2626}.btn-gray{background:#64748b;padding:8px 14px}
+.btn-quick{background:#0f766e;font-size:13px;padding:9px 12px}
+.row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+.between{display:flex;justify-content:space-between;align-items:center;gap:10px}
+.msg{padding:11px 13px;border-radius:9px;margin:12px 0;font-size:14px}
+.ok{background:#dcfce7;color:#166534}.err{background:#fee2e2;color:#991b1b}
+.stat{background:#f8fafc;border:1px solid #e2e8f0;border-radius:12px;padding:16px;margin:16px 0;line-height:1.9}
+table{width:100%;border-collapse:collapse;margin-top:12px;font-size:14px}
+th,td{padding:10px;border-bottom:1px solid #e2e8f0;text-align:center}
+th{background:#f8fafc}
+.hidden{display:none!important}
+.badge{background:#dbeafe;color:#1d4ed8;padding:4px 10px;border-radius:999px;font-size:12px}
+.demo{background:#fffbeb;color:#92400e;padding:11px;border-radius:9px;font-size:13px;margin:10px 0 4px;line-height:1.7}
+.qrbox{margin-top:24px;padding-top:18px;border-top:1px solid #e2e8f0;text-align:center}
+#qrcode{display:inline-block;padding:8px;background:#fff;border:1px solid #e2e8f0;border-radius:10px}
+.qrl{font-size:11px;color:#64748b;word-break:break-all;margin-top:8px}
+</style>
+</head>
+<body>
+<div class="card">
+
+<div id="loginView">
+  <h1>نظام الحضور والانصراف</h1>
+  <div class="sub">نسخة تجريبية مباشرة</div>
+  <div class="demo">الموظف: <b>ahmed</b> / <b>123456</b> &nbsp; | &nbsp; المدير: <b>admin</b> / <b>admin123</b></div>
+  <button class="btn-quick" onclick="quick('ahmed')">دخول سريع كموظف</button>
+  <button class="btn-quick" onclick="quick('admin')">دخول سريع كمدير</button>
+  <div id="loginMsg"></div>
+  <form id="loginForm">
+    <label>اسم المستخدم</label>
+    <input id="name" autocomplete="username" placeholder="ahmed">
+    <label>كلمة المرور</label>
+    <input id="password" type="password" autocomplete="current-password" placeholder="123456">
+    <button type="submit" style="width:100%;margin-top:16px">دخول</button>
+  </form>
+</div>
+
+<div id="appView" class="hidden">
+  <div class="between">
+    <div><h2 id="welcome"></h2><span class="badge" id="roleBadge"></span></div>
+    <button class="btn-gray" onclick="logout()">خروج</button>
+  </div>
+  <div id="appMsg"></div>
+  <div class="stat" id="todayBox"></div>
+  <div class="row">
+    <button class="btn-in" id="inBtn" onclick="punch('in')">بصمة حضور</button>
+    <button class="btn-out" id="outBtn" onclick="punch('out')">بصمة انصراف</button>
+  </div>
+  <h2 style="margin-top:24px;font-size:18px">آخر الأيام</h2>
+  <table><thead><tr><th>التاريخ</th><th>الحضور</th><th>الانصراف</th></tr></thead><tbody id="history"></tbody></table>
+  <div id="adminArea" class="hidden">
+    <h2 style="margin-top:24px;font-size:18px">تقرير كل الموظفين</h2>
+    <table><thead><tr><th>الموظف</th><th>التاريخ</th><th>الحضور</th><th>الانصراف</th></tr></thead><tbody id="adminTable"></tbody></table>
+  </div>
+
+  <div class="qrbox">
+    <h2 style="font-size:17px;margin-bottom:6px">افتح الموقع من الموبايل</h2>
+    <div class="sub" style="margin-bottom:10px">امسح الكود بالكاميرا</div>
+    <div id="qrcode"></div>
+    <div id="qrLink" class="qrl"></div>
+  </div>
+</div>
+
+</div>
+<script src="https://cdn.jsdelivr.net/npm/qrcodejs@1.0.0/qrcode.min.js"></script>
+<script>
+var USERS={
+  ahmed:{name:'أحمد',pass:'123456',role:'employee'},
+  admin:{name:'المدير',pass:'admin123',role:'admin'}
+};
+var current=localStorage.getItem('att_current');
+
+function todayKey(){
+  var d=new Date();
+  return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
+}
+function nowTime(){
+  var d=new Date();
+  return String(d.getHours()).padStart(2,'0')+':'+String(d.getMinutes()).padStart(2,'0')+':'+String(d.getSeconds()).padStart(2,'0');
+}
+function records(){try{return JSON.parse(localStorage.getItem('att_records')||'[]')}catch(e){return []}}
+function saveRecords(r){localStorage.setItem('att_records',JSON.stringify(r))}
+function showMsg(box,text,type){document.getElementById(box).innerHTML='<div class="msg '+type+'">'+text+'</div>'}
+
+function quick(user){
+  document.getElementById('name').value=user;
+  document.getElementById('password').value=USERS[user].pass;
+  doLogin();
+}
+document.getElementById('loginForm').addEventListener('submit',function(e){
+  e.preventDefault();
+  doLogin();
+});
+
+function doLogin(){
+  var u=document.getElementById('name').value.trim().toLowerCase();
+  var p=document.getElementById('password').value.trim();
+  if(!USERS[u]){showMsg('loginMsg','اسم المستخدم غير موجود. جرّب ahmed أو admin','err');return}
+  if(USERS[u].pass!==p){showMsg('loginMsg','كلمة المرور غير صحيحة','err');return}
+  current=u;
+  localStorage.setItem('att_current',u);
+  document.getElementById('loginMsg').innerHTML='';
+  render();
+}
+
+function logout(){
+  current=null;
+  localStorage.removeItem('att_current');
+  document.getElementById('appView').classList.add('hidden');
+  document.getElementById('loginView').classList.remove('hidden');
+  document.getElementById('password').value='';
+}
+
+function render(){
+  if(!current||!USERS[current]){logout();return}
+  document.getElementById('loginView').classList.add('hidden');
+  document.getElementById('appView').classList.remove('hidden');
+  var user=USERS[current];
+  document.getElementById('welcome').textContent='أهلاً '+user.name;
+  document.getElementById('roleBadge').textContent=user.role==='admin'?'مدير':'موظف';
+
+  var rec=null;
+  records().forEach(function(r){if(r.user===current&&r.date===todayKey())rec=r});
+  document.getElementById('todayBox').innerHTML=rec
+    ? 'الحضور: <b>'+rec.in+'</b><br>الانصراف: <b>'+(rec.out||'لم يسجل')+'</b>'
+    : 'لم تسجل حضورك اليوم بعد.';
+  document.getElementById('inBtn').disabled=!!rec;
+  document.getElementById('outBtn').disabled=!rec||!!rec.out;
+
+  var hist=records().filter(function(r){return r.user===current}).sort(function(a,b){return b.date.localeCompare(a.date)}).slice(0,10);
+  document.getElementById('history').innerHTML=hist.length?hist.map(function(r){
+    return '<tr><td>'+r.date+'</td><td>'+r.in+'</td><td>'+(r.out||'-')+'</td></tr>';
+  }).join(''):'<tr><td colspan="3">لا يوجد سجل بعد</td></tr>';
+
+  var admin=document.getElementById('adminArea');
+  if(user.role==='admin'){
+    admin.classList.remove('hidden');
+    var all=records().slice().sort(function(a,b){return b.date.localeCompare(a.date)});
+    document.getElementById('adminTable').innerHTML=all.length?all.map(function(r){
+      return '<tr><td>'+USERS[r.user].name+'</td><td>'+r.date+'</td><td>'+r.in+'</td><td>'+(r.out||'-')+'</td></tr>';
+    }).join(''):'<tr><td colspan="4">لا يوجد سجل بعد</td></tr>';
+  }else admin.classList.add('hidden');
+}
+
+function punch(type){
+  var all=records(), rec=null;
+  all.forEach(function(r){if(r.user===current&&r.date===todayKey())rec=r});
+  if(type==='in'){
+    if(rec){showMsg('appMsg','لديك بصمة حضور مسجلة اليوم بالفعل','err');return}
+    all.push({user:current,date:todayKey(),in:nowTime(),out:null});
+    showMsg('appMsg','تم تسجيل الحضور بنجاح','ok');
+  }else{
+    if(!rec){showMsg('appMsg','سجّل الحضور أولاً','err');return}
+    if(rec.out){showMsg('appMsg','لديك بصمة انصراف مسجلة اليوم بالفعل','err');return}
+    rec.out=nowTime();
+    showMsg('appMsg','تم تسجيل الانصراف بنجاح','ok');
+  }
+  saveRecords(all);
+  render();
+}
+
+if(current&&USERS[current])render();
+
+function makeQR(){
+  var el=document.getElementById('qrcode');
+  if(!el||typeof QRCode==='undefined')return;
+  el.innerHTML='';
+  new QRCode(el,{text:window.location.href,width:170,height:170,correctLevel:QRCode.CorrectLevel.M});
+  document.getElementById('qrLink').textContent=window.location.href;
+}
+window.addEventListener('load',makeQR);
+</script>
+</body></html>
